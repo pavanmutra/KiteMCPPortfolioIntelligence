@@ -104,6 +104,13 @@ function main() {
     fs.mkdirSync(rawDir, { recursive: true });
   }
 
+  // Preserve AI-refreshed data: never overwrite a dividend calendar that was
+  // generated for today by the AI agent (Kite MCP / web scan) with hardcoded placeholders.
+  if (fs.existsSync(outputFile) && fs.statSync(outputFile).mtime > Date.now() - 24 * 60 * 60 * 1000) {
+    console.log(`[Dividend Calendar] Existing ${outputFile} is fresher than hardcoded data — skipping (AI-refreshed data preserved).`);
+    return;
+  }
+
   const calendar = buildCalendar();
   fs.writeFileSync(outputFile, JSON.stringify(calendar, null, 2));
   fs.writeFileSync(rootOutputFile, JSON.stringify(calendar, null, 2));

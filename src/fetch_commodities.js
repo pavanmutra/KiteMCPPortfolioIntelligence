@@ -89,6 +89,15 @@ async function fetchCommodities() {
     };
 
     const outPath = require('path').join(__dirname, '../reports', `${today}_commodity_opportunities.json`);
+    const rawOutPath = require('path').join(__dirname, '../reports', today, 'raw_data', `${today}_commodity_opportunities.json`);
+
+    // Preserve AI-refreshed data: skip if the AI agent already wrote a LIVE
+    // commodity scan for today (5paisa fetch + web scan in raw_data/).
+    if (fs.existsSync(rawOutPath)) {
+        console.log(`[Commodities] ${rawOutPath} exists (AI-refreshed) — skipping hardcoded placeholder write.`);
+        return;
+    }
+
     fs.writeFileSync(outPath, JSON.stringify(output, null, 2));
     console.log(`Saved to ${outPath}`);
 }
