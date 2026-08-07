@@ -398,6 +398,41 @@ router.get('/dividend-calendar', (req, res) => {
 });
 
 /**
+ * GET /api/dividends - Alias of /api/dividend-calendar (documented endpoint)
+ */
+router.get('/dividends', (req, res) => {
+    const available = getAvailableDates();
+    const date = req.query.date || (available.length > 0 ? available[0] : new Date().toISOString().split('T')[0]);
+    res.json(loadDividendCalendar(date));
+});
+
+/**
+ * GET /api/deepvalue - Alias of /api/deep-value (documented endpoint)
+ */
+router.get('/deepvalue', (req, res) => {
+    const loc = path.join(REPORTS_DIR, 'deep_value_screener.json');
+    try {
+        if (fs.existsSync(loc)) {
+            const data = JSON.parse(fs.readFileSync(loc, 'utf8'));
+            res.json(data);
+        } else {
+            res.status(404).json({ error: 'Deep value screener data not found' });
+        }
+    } catch (e) {
+        res.status(500).json({ error: 'Error reading deep value data' });
+    }
+});
+
+/**
+ * GET /api/risk - Get risk assessment (documented endpoint)
+ */
+router.get('/risk', (req, res) => {
+    const available = getAvailableDates();
+    const date = req.query.date || (available.length > 0 ? available[0] : new Date().toISOString().split('T')[0]);
+    res.json(readReportJSON(date, `${date}_risk_assessment.json`));
+});
+
+/**
  * GET /api/data-status - Get data freshness info
  */
 router.get('/data-status', (req, res) => {
