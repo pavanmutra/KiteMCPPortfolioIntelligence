@@ -9,7 +9,7 @@ const path = require('path');
  */
 
 const REPORTS_DIR = path.join(__dirname, '../reports');
-const CURRENT_DATE = '2026-03-31';
+const CURRENT_DATE = new Date().toISOString().split('T')[0];
 const ARCHIVE_DIR = path.join(REPORTS_DIR, 'archive', CURRENT_DATE);
 
 console.log('\n╔════════════════════════════════════════════════════════════╗');
@@ -31,13 +31,12 @@ console.log('\n📋 STEP 2: Identifying files to archive...');
 const allFiles = fs.readdirSync(REPORTS_DIR);
 const filesToArchive = allFiles.filter(file => {
   // Archive if:
-  // 1. Starts with 2026-03-30 (or earlier)
-  // 2. Is a directory (like "2026-03-30" folder)
-  // 3. Exclude current date files and archive folder
-  const isOldDate = /^\d{4}-\d{2}-\d{2}(?!31)/.test(file) || file === '2026-03-30';
-  const isNotCurrent = !file.startsWith(CURRENT_DATE);
+  // 1. Is a dated session folder (YYYY-MM-DD) older than the current session
+  // 2. Exclude current date, archive/readable folders, and non-dated files
+  const isDatedSession = /^\d{4}-\d{2}-\d{2}$/.test(file);
+  const isOldDate = isDatedSession && file < CURRENT_DATE;
   const isNotArchiveDir = file !== 'archive' && file !== 'readable';
-  return isOldDate && isNotCurrent && isNotArchiveDir;
+  return isOldDate && isNotArchiveDir;
 });
 
 console.log(`📦 Files/folders to archive: ${filesToArchive.length}`);
@@ -91,7 +90,7 @@ const manifest = {
   archived_files: archivedFiles,
   errors: archiveErrors.length > 0 ? archiveErrors : null,
   workflow_date: CURRENT_DATE,
-  notes: 'Archives from previous sessions. Current session (2026-03-31) files remain in reports/ root.',
+  notes: `Archives from previous sessions. Current session (${CURRENT_DATE}) files remain in reports/.`,
   next_session_ready: archiveErrors.length === 0
 };
 
@@ -108,7 +107,7 @@ console.log(`   Items in archive: ${archiveContents.join(', ')}`);
 // Step 6: List current session files (should remain in reports/)
 console.log('\n✨ STEP 6: Current session files (remaining in reports/)...');
 const currentSessionFiles = fs.readdirSync(REPORTS_DIR).filter(file => {
-  return file.startsWith(CURRENT_DATE) || file === 'Portfolio_2026-03-31.xlsx' || file.includes('ARCHIVE_MANIFEST');
+  return file.startsWith(CURRENT_DATE) || file === `Weekly_Portfolio_${CURRENT_DATE}.xlsx` || file.includes('ARCHIVE_MANIFEST');
 });
 
 console.log(`📂 Current session files: ${currentSessionFiles.length}`);

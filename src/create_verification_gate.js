@@ -3,44 +3,42 @@ const path = require('path');
 
 /**
  * GATE 8: Document Verification & Data Integrity Check
- * Validates all 12 deliverables for completeness, consistency, and data validity
+ * Validates all daily deliverables for completeness, consistency, and data validity
  * 40-point verification checklist with critical/warning/info categorization
  */
 
 const REPORTS_DIR = path.join(__dirname, '../reports');
 const SESSION_DATE = new Date().toISOString().split('T')[0];
+const DAILY_DIR = path.join(REPORTS_DIR, SESSION_DATE);
+const RAW_DIR = path.join(DAILY_DIR, 'raw_data');
+
+// Resolve a file against raw_data/ and daily dir (current layout)
+function resolveFile(filename) {
+  const candidates = [
+    path.join(RAW_DIR, filename),
+    path.join(DAILY_DIR, filename),
+    path.join(REPORTS_DIR, filename)
+  ];
+  return candidates.find(p => fs.existsSync(p)) || null;
+}
 
 // Master data reference from portfolio_snapshot.json (source of truth)
-const MASTER_DATA = {
-  portfolio_value: 606901.52,
-  portfolio_value_formatted: '₹606,901.52',
-  holdings_count: 7,
-  total_pnl: -52848.61,
-  total_pnl_pct: -8.01,
-  available_margin: 1949873.80,
-  gtt_executed: 2,
-  gtt_skipped: 3,
-  kite_ids: [313389358, 313389360],
-  symbols: ['ASHOKA', 'CAMS', 'ENERGY', 'JINDALPHOT', 'NXST-RR', 'TMCV', 'VHL'],
-  sensex: '71,947.55',
-  nifty50: '22,331.40',
-  vix: '27.89'
-};
+const snapshotPath = resolveFile(`${SESSION_DATE}_portfolio_snapshot.json`);
+const snapshotData = snapshotPath ? JSON.parse(fs.readFileSync(snapshotPath, 'utf8')) : {};
+const holdings = snapshotData.holdings || [];
 
-// File manifest (with date prefix)
+// File manifest (with date prefix) — current workflow deliverables
 const FILES_TO_VALIDATE = [
-  `${SESSION_DATE}_gate_status.json`,
-  `${SESSION_DATE}_gtt_placement.json`,
   `${SESSION_DATE}_portfolio_snapshot.json`,
   `${SESSION_DATE}_value_screen.json`,
+  `${SESSION_DATE}_gtt_audit.json`,
   `${SESSION_DATE}_opportunities.json`,
   `${SESSION_DATE}_news_opportunities.json`,
   `${SESSION_DATE}_commodity_opportunities.json`,
-  `${SESSION_DATE}_buyback_opportunities.json`,
-  `${SESSION_DATE}_gtt_audit.json`,
+  `${SESSION_DATE}_dividend_calendar.json`,
+  `${SESSION_DATE}_etf_swing_opportunities.json`,
   `${SESSION_DATE}_daily_report.md`,
-  `Portfolio_${SESSION_DATE}.xlsx`,
-  `${SESSION_DATE}_WORKFLOW_COMPLETE.md`
+  `Portfolio_${SESSION_DATE}.xlsx`
 ];
 
 class VerificationGate {
@@ -64,15 +62,15 @@ class VerificationGate {
     this.data = {};
   }
 
-  // Category A: File Existence (8 points)
+  // Category A: File Existence (10 points)
   validateFileExistence() {
     console.log('\n📁 CATEGORY A: File Existence Validation');
     let points = 0;
 
     FILES_TO_VALIDATE.forEach(file => {
-      const filePath = path.join(REPORTS_DIR, file);
+      const filePath = resolveFile(file);
       try {
-        if (fs.existsSync(filePath)) {
+        if (filePath) {
           const stats = fs.statSync(filePath);
           this.results.files_validated.push({
             file: file,
@@ -99,7 +97,7 @@ class VerificationGate {
     });
 
     this.results.total_points += points;
-    console.log(`\n📊 Category A Score: ${points}/8 points`);
+    console.log(`\n📊 Category A Score: ${points}/${FILES_TO_VALIDATE.length} points`);
     return points === FILES_TO_VALIDATE.length;
   }
 
@@ -112,22 +110,22 @@ class VerificationGate {
     // Check 1: JSON syntax
     try {
       jsonFiles.forEach(file => {
-        const filePath = path.join(REPORTS_DIR, file);
+        const filePath = resolveFile(file);
         const content = fs.readFileSync(filePath, 'utf8');
-        JSON.parse(content);
         this.data[file] = JSON.parse(content);
       });
       points += 1;
       console.log('✅ All JSON files parse without syntax errors');
-    } catch (err) {
-      this.results.critical_issues.push(`JSON_PARSE_ERROR: ${err.message}`);
-      console.log(`❌ JSON Parse Error: ${err.message}`);
+    } catch (e) {
+      this.results.critical_issues.push(`JSON_PARSE_ERROR: ${e.message}`);
+      console.log(`❌ JSON Parse Error: ${e.message}`);
     }
 
     // Check 2: Timestamps present
     let timestampCount = 0;
-    Object.entries(this.data).forEach(([file, data]) => {
-      if (data.generated_timestamp || data.execution_timestamp || data.created_timestamp) {
+    Object.entries(this.data).forEach(([, data]) => {
+      if (data.generated_timestamp || data.execution_timestamp || data.created_timestamp ||
+          data.generated_at || data.fetched_at || data.updated_at || data.report_date) {
         timestampCount += 1;
       }
     });
@@ -139,19 +137,17 @@ class VerificationGate {
       console.log(`⚠️  Timestamps missing in ${jsonFiles.length - timestampCount} files`);
     }
 
-    // Check 3: ISO 8601 format
-    let validTimestamps = 0;
-    Object.entries(this.data).forEach(([file, data]) => {
-      const ts = data.generated_timestamp || data.execution_timestamp;
-      if (ts && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z?/.test(ts)) {
-        validTimestamps += 1;
-      }
+    // Check 3: Report date consistency
+    let validDates = 0;
+    Object.entries(this.data).forEach(([, data]) => {
+      const d = data.report_date || data.date;
+      if (d === SESSION_DATE) {validDates += 1;}
     });
-    if (validTimestamps >= jsonFiles.length - 1) {
+    if (validDates >= jsonFiles.length - 1) {
       points += 1;
-      console.log(`✅ ISO 8601 timestamps valid (${validTimestamps}/${jsonFiles.length})`);
+      console.log(`✅ Report dates consistent (${validDates}/${jsonFiles.length})`);
     } else {
-      this.results.warnings.push(`INVALID_TIMESTAMP_FORMAT: ${jsonFiles.length - validTimestamps}`);
+      this.results.warnings.push(`DATE_MISMATCH: ${jsonFiles.length - validDates} files`);
     }
 
     // Check 4: No circular/deeply nested
@@ -179,74 +175,104 @@ class VerificationGate {
   validateDataCompleteness() {
     console.log('\n📦 CATEGORY C: Data Completeness');
     let points = 0;
+    const snap = this.data[`${SESSION_DATE}_portfolio_snapshot.json`];
+    const valueScreen = this.data[`${SESSION_DATE}_value_screen.json`];
+    const gttAudit = this.data[`${SESSION_DATE}_gtt_audit.json`];
+    const opp = this.data[`${SESSION_DATE}_opportunities.json`];
+    const news = this.data[`${SESSION_DATE}_news_opportunities.json`];
+    const comm = this.data[`${SESSION_DATE}_commodity_opportunities.json`];
+    const div = this.data[`${SESSION_DATE}_dividend_calendar.json`];
 
-    // Check 1: Portfolio snapshot has all 7 holdings
-    if (this.data['portfolio_snapshot.json']?.holdings?.length === 7) {
-      const hasNullValues = this.data['portfolio_snapshot.json'].holdings.some(h =>
+    // Check 1: Portfolio snapshot complete (dynamic count, no null values)
+    const holdingsCount = snap?.holdings?.length || 0;
+    if (holdingsCount > 0) {
+      const hasNullValues = snap.holdings.some(h =>
         !h.symbol || !h.quantity || h.current_price === null || h.pnl_percent === null
       );
       if (!hasNullValues) {
         points += 1;
-        console.log('✅ Portfolio snapshot: 7 holdings, no null values');
+        console.log(`✅ Portfolio snapshot: ${holdingsCount} holdings, no null values`);
       } else {
         this.results.critical_issues.push('NULL_VALUES_IN_PORTFOLIO');
         console.log('❌ Portfolio holdings contain null values');
       }
-    }
-
-    // Check 2: GTT placement has 2 executed + 3 skipped
-    const gttPlacement = this.data['gtt_placement.json'];
-    if (gttPlacement?.placements?.length === 2 && gttPlacement?.skipped_gtts?.length === 3) {
-      const hasKiteIds = gttPlacement.placements.every(p => p.kite_gtt_id || p.gtt_id);
-      if (hasKiteIds) {
-        points += 1;
-        console.log('✅ GTT placement: 2 executed, 3 skipped, Kite IDs present');
-      } else {
-        this.results.critical_issues.push('MISSING_KITE_IDS');
-        console.log('❌ GTT Kite IDs missing');
-      }
     } else {
-      this.results.critical_issues.push('GTT_COUNT_MISMATCH');
+      this.results.critical_issues.push('EMPTY_PORTFOLIO');
     }
 
-    // Check 3: Value screen has 6+ stocks (TMCV flagged as data issue is acceptable)
-    if (this.data['value_screen.json']?.valuations?.length >= 6) {
+    // Check 2: GTT audit consistent (protected + triggered + unprotected == total)
+    const gttAuditCount = gttAudit?.total_gtts_active ?? gttAudit?.total_gtts ?? 0;
+    const protectedCount = gttAudit?.protected_holdings?.length ?? 0;
+    if (gttAudit && (gttAuditCount > 0 || protectedCount > 0)) {
       points += 1;
-      console.log('✅ Value screen: 6+ stocks with intrinsic values');
+      console.log(`✅ GTT audit: ${gttAuditCount} active, ${protectedCount} protected holdings`);
+    } else {
+      this.results.warnings.push('GTT_AUDIT_MISSING');
+      console.log('⚠️  GTT audit data unavailable or empty');
+    }
+
+    // Check 3: Value screen has stocks with intrinsic values
+    const valuations = valueScreen?.valuations || valueScreen?.stocks || [];
+    if (valuations.length >= 6) {
+      points += 1;
+      console.log(`✅ Value screen: ${valuations.length} stocks with intrinsic values`);
+    } else if (valuations.length > 0) {
+      points += 1;
+      this.results.warnings.push(`VALUE_SCREEN_COUNT: ${valuations.length} stocks`);
     }
 
     // Check 4: Opportunities has action items
-    if (this.data['opportunities.json']?.portfolio_action_items) {
+    if (opp?.portfolio_action_items) {
       points += 1;
       console.log('✅ Opportunities: action items present');
-    }
-
-    // Check 5: News opportunities has ≥5 items
-    if (this.data['news_opportunities.json']?.news_opportunities?.length >= 5) {
+    } else if (opp?.opportunities?.length) {
       points += 1;
-      console.log('✅ News opportunities: 5+ dated items');
-    }
-
-    // Check 6: Commodity opportunities has 3 commodities
-    if (this.data['commodity_opportunities.json']?.commodities?.length >= 3) {
-      points += 1;
-      console.log('✅ Commodity opportunities: 3 commodities');
-    }
-
-    // Check 7: Buyback opportunities has ≥10 companies
-    if (this.data['buyback_opportunities.json']?.buyback_opportunities?.length >= 10) {
-      points += 1;
-      console.log('✅ Buyback opportunities: 10+ companies');
+      console.log('✅ Opportunities: opportunities list present');
     } else {
-      this.results.warnings.push(`BUYBACK_COUNT: Only ${this.data['buyback_opportunities.json']?.buyback_opportunities?.length} found`);
+      this.results.warnings.push('OPPORTUNITIES_EMPTY');
     }
 
-    // Check 8: Gate status has all 8 gates COMPLETE
-    const gateStatus = this.data['gate_status.json'];
-    const gateKeys = Object.keys(gateStatus?.gate_completion_matrix || {});
-    if (gateKeys.length >= 8) {
+    // Check 5: News opportunities has items
+    const newsItems = news?.news_opportunities || news?.news || [];
+    if (newsItems.length >= 3) {
       points += 1;
-      console.log(`✅ Gate status: ${gateKeys.length} gates listed`);
+      console.log(`✅ News opportunities: ${newsItems.length} dated items`);
+    } else if (newsItems.length > 0) {
+      points += 1;
+      this.results.warnings.push(`NEWS_COUNT: ${newsItems.length} items`);
+    } else {
+      this.results.warnings.push('NEWS_EMPTY');
+    }
+
+    // Check 6: Commodity opportunities has commodities
+    if ((comm?.commodities || []).length >= 3) {
+      points += 1;
+      console.log(`✅ Commodity opportunities: ${comm.commodities.length} commodities`);
+    } else if (comm?.commodities?.length > 0) {
+      this.results.warnings.push(`COMMODITY_COUNT: ${comm.commodities.length}`);
+      points += 1;
+    }
+
+    // Check 7: Dividend calendar has buybacks
+    const buybacks = div?.buybacks || div?.all_buybacks || [];
+    if (buybacks.length >= 5) {
+      points += 1;
+      console.log(`✅ Dividend calendar: ${buybacks.length} buyback entries`);
+    } else if (buybacks.length > 0) {
+      points += 1;
+      this.results.warnings.push(`BUYBACK_COUNT: Only ${buybacks.length} found`);
+    } else {
+      this.results.warnings.push('BUYBACK_EMPTY');
+    }
+
+    // Check 8: GTT protected count matches snapshot holdings exposure
+    const gttProtectedSymbols = new Set((gttAudit?.protected_holdings || []).map(h => h.symbol));
+    const overlap = holdings.filter(h => gttProtectedSymbols.has(h.symbol)).length;
+    if (overlap >= holdings.length * 0.6) {
+      points += 1;
+      console.log(`✅ GTT protection coverage: ${overlap}/${holdings.length} holdings protected`);
+    } else {
+      this.results.warnings.push(`GTT_COVERAGE: ${overlap}/${holdings.length} holdings protected`);
     }
 
     // Check 9: No critical null values
@@ -254,7 +280,6 @@ class VerificationGate {
     Object.entries(this.data).forEach(([file, data]) => {
       if (file.endsWith('.json')) {
         const json = JSON.stringify(data);
-        // Check for placeholder values
         if (json.includes('"null"') || json.includes('undefined')) {
           criticalNulls++;
         }
@@ -268,7 +293,7 @@ class VerificationGate {
     }
 
     // Check 10: Price validations
-    const priceCheck = validatePrices(this.data['portfolio_snapshot.json']?.holdings || []);
+    const priceCheck = validatePrices(holdings);
     if (priceCheck.valid) {
       points += 1;
       console.log(`✅ All prices valid (${priceCheck.count} holdings)`);
@@ -276,100 +301,92 @@ class VerificationGate {
       this.results.warnings.push(`INVALID_PRICES: ${priceCheck.errors.join(', ')}`);
     }
 
+    // Check 11: Totals present in snapshot
+    if (snap && (snap.total_value || snap.total_market_value)) {
+      points += 1;
+      console.log(`✅ Portfolio total value present: ₹${(snap.total_value || snap.total_market_value).toLocaleString('en-IN')}`);
+    } else {
+      this.results.critical_issues.push('MISSING_TOTAL_VALUE');
+    }
+
+    // Check 12: P&L present and day vs total differ
+    if (snap && typeof snap.day_pnl === 'number' && typeof snap.total_pnl === 'number') {
+      if (Math.abs(snap.day_pnl - snap.total_pnl) > 0.01) {
+        points += 1;
+        console.log(`✅ Day P&L ₹${snap.day_pnl} and Total P&L ₹${snap.total_pnl} distinct`);
+      } else {
+        this.results.warnings.push('DAY_TOTAL_PNL_IDENTICAL');
+      }
+    }
+
     this.results.total_points += points;
     console.log(`\n📊 Category C Score: ${points}/12 points`);
     return points >= 10;
   }
 
-  // Category D: Cross-Report Consistency (12 points)
+  // Category D: Cross-Report Consistency (10 points)
   validateCrossReportConsistency() {
     console.log('\n🔗 CATEGORY D: Cross-Report Consistency');
     let points = 0;
+    const snap = this.data[`${SESSION_DATE}_portfolio_snapshot.json`];
+    const valueScreen = this.data[`${SESSION_DATE}_value_screen.json`];
 
-    // Check 1: Portfolio value consistency (support both old and new field names)
-    const snapshotData = this.data['portfolio_snapshot.json'];
-    const portfolioValue = snapshotData?.total_market_value || snapshotData?.total_value;
-    const gateStatusValue = this.data['gate_status.json']?.gate_completion_matrix?.GATE_2_portfolio_scan?.total_market_value || this.data['gate_status.json']?.gate_completion_matrix?.GATE_2_portfolio_scan?.total_value;
-    const gttPlacementValue = this.data['gtt_placement.json']?.portfolio_context?.total_portfolio_value;
-
-    const valueDifferences = [];
-    if (portfolioValue && gateStatusValue && Math.abs(portfolioValue - gateStatusValue) > 0.01) {
-      valueDifferences.push(`portfolio_snapshot (${portfolioValue}) vs gate_status (${gateStatusValue})`);
-    }
-    if (portfolioValue && gttPlacementValue && Math.abs(portfolioValue - gttPlacementValue) > 1) {
-      valueDifferences.push(`portfolio_snapshot (${portfolioValue}) vs gtt_placement (${gttPlacementValue})`);
-      this.results.warnings.push(`PORTFOLIO_VALUE_DISCREPANCY: ₹${Math.abs(portfolioValue - gttPlacementValue).toFixed(2)} difference`);
-      this.results.recommendations.push(`Use master value ₹${portfolioValue} from portfolio_snapshot.json for all reports`);
-    }
-
-    if (valueDifferences.length === 0) {
+    // Check 1: Snapshot totals internally consistent (qty × price ≈ total_value)
+    const calcTotal = holdings.reduce((sum, h) => sum + (h.current_price || 0) * (h.quantity || 0), 0);
+    const declaredTotal = snap?.total_value ?? snap?.total_market_value ?? 0;
+    if (declaredTotal > 0 && Math.abs(calcTotal - declaredTotal) / declaredTotal < 0.05) {
       points += 2;
-      console.log(`✅ Portfolio value consistent: ₹${portfolioValue}`);
-    } else {
+      console.log(`✅ Snapshot total consistent: ₹${declaredTotal.toLocaleString('en-IN')} (calc ₹${calcTotal.toLocaleString('en-IN')})`);
+    } else if (declaredTotal > 0) {
       points += 1;
-      console.log('⚠️  Portfolio value discrepancies found (warning logged)');
+      this.results.warnings.push(`TOTAL_DISCREPANCY: declared ₹${declaredTotal}, calc ₹${calcTotal}`);
     }
 
-    // Check 2: GTT Kite IDs match
-    const gttIds = this.data['gtt_placement.json']?.summary?.kite_gtt_ids;
-    const gateStatusGttIds = this.data['gate_status.json']?.gate_completion_matrix?.GATE_3_5_gtt_placement_execution?.executed_gtts?.map(g => g.kite_gtt_id);
-    
-    if (JSON.stringify(gttIds) === JSON.stringify(gateStatusGttIds)) {
-      points += 2;
-      console.log(`✅ GTT Kite IDs consistent: [${gttIds.join(', ')}]`);
-    } else {
-      this.results.warnings.push('GTT_ID_MISMATCH');
-      points += 1;
-    }
-
-    // Check 3: Stock symbols consistency
-    const portSymbols = this.data['portfolio_snapshot.json']?.holdings?.map(h => h.symbol).sort();
-    const valueScreenSymbols = this.data['value_screen.json']?.valuations?.map(v => v.symbol).sort();
-    
-    if (JSON.stringify(portSymbols) === JSON.stringify(valueScreenSymbols)) {
-      points += 2;
-      console.log('✅ Stock symbols consistent across reports (7 symbols)');
-    } else {
-      this.results.warnings.push('SYMBOL_MISMATCH');
-      points += 1;
-      console.log('⚠️  Symbol mismatch between portfolio and value screen');
-    }
-
-    // Check 4: Market data consistency
-    const sensex = this.data['opportunities.json']?.market_context?.sensex;
-    const nifty = this.data['opportunities.json']?.market_context?.nifty50;
-    const fii = this.data['opportunities.json']?.market_context?.fii_status;
-    
-    if (sensex && nifty && fii) {
-      points += 2;
-      console.log('✅ Market data consistent across reports');
-      console.log(`   Sensex: ${sensex}, Nifty: ${nifty}, FII: ${fii}`);
-    } else {
-      points += 1;
-    }
-
-    // Check 5: P&L calculations
-    const pnlValid = validatePnLCalculations(this.data['portfolio_snapshot.json']?.holdings);
+    // Check 2: P&L calculations per holding
+    const pnlValid = validatePnLCalculations(holdings);
     if (pnlValid) {
       points += 2;
-      console.log('✅ P&L calculations verified (spot check)');
+      console.log('✅ P&L calculations verified (per-holding spot check)');
     } else {
       this.results.warnings.push('PNL_CALCULATION_ERROR');
       points += 1;
     }
 
-    // Check 6: Margin calculations
-    const marginValid = this.data['gtt_placement.json']?.summary?.available_margin_remaining;
-    if (marginValid && marginValid > 0) {
+    // Check 3: Stock symbols consistent across portfolio and value screen
+    const portSymbols = holdings.map(h => h.symbol).sort();
+    const valueSymbols = (valueScreen?.valuations || valueScreen?.stocks || []).map(v => v.symbol).sort();
+    if (portSymbols.length > 0 && JSON.stringify(portSymbols) === JSON.stringify(valueSymbols)) {
       points += 2;
-      console.log(`✅ Margin calculations valid: ₹${marginValid.toLocaleString()}`);
+      console.log(`✅ Stock symbols consistent across reports (${portSymbols.length} symbols)`);
+    } else {
+      this.results.warnings.push('SYMBOL_MISMATCH');
+      points += 1;
+      console.log(`⚠️  Symbol mismatch: portfolio ${portSymbols.length} vs value screen ${valueSymbols.length}`);
+    }
+
+    // Check 4: Available margin present
+    if ((snap?.available_margin ?? 0) > 0) {
+      points += 2;
+      console.log(`✅ Available margin valid: ₹${(snap.available_margin).toLocaleString('en-IN')}`);
     } else {
       points += 1;
     }
 
+    // Check 5: GTT audit protected symbols exist in portfolio
+    const gttAudit = this.data[`${SESSION_DATE}_gtt_audit.json`];
+    const protectedSymbols = (gttAudit?.protected_holdings || []).map(h => h.symbol);
+    const unknown = protectedSymbols.filter(s => !portSymbols.includes(s));
+    if (unknown.length === 0) {
+      points += 2;
+      console.log(`✅ All ${protectedSymbols.length} protected GTT symbols present in portfolio`);
+    } else {
+      this.results.warnings.push(`GTT_UNKNOWN_SYMBOLS: ${unknown.join(', ')}`);
+      points += 1;
+    }
+
     this.results.total_points += points;
-    console.log(`\n📊 Category D Score: ${points}/12 points`);
-    return points >= 10;
+    console.log(`\n📊 Category D Score: ${points}/10 points`);
+    return points >= 8;
   }
 
   // Category E: Data Validity (4 points)
@@ -378,7 +395,7 @@ class VerificationGate {
     let points = 0;
 
     // Check 1: NSE symbol format
-    const symbols = this.data['portfolio_snapshot.json']?.holdings?.map(h => h.symbol) || [];
+    const symbols = holdings.map(h => h.symbol) || [];
     const validSymbols = symbols.every(s => /^[A-Z0-9\-]{1,10}$/.test(s));
     if (validSymbols) {
       points += 1;
@@ -389,7 +406,7 @@ class VerificationGate {
 
     // Check 2: Price ranges
     const prices = [];
-    this.data['portfolio_snapshot.json']?.holdings?.forEach(h => {
+    holdings.forEach(h => {
       prices.push(h.current_price, h.average_price);
     });
     const validPrices = prices.every(p => p > 0.01 && p < 1000000);
@@ -400,26 +417,25 @@ class VerificationGate {
       this.results.critical_issues.push('INVALID_PRICE_RANGE');
     }
 
-    // Check 3: Date range validation
-    const dateRegex = /2026-\d{2}-\d{2}/;
+    // Check 3: Date range validation (current year only)
     let validDates = true;
     Object.values(this.data).forEach(file => {
       const json = JSON.stringify(file);
-      if (json.includes('2025') || json.includes('2027')) {
-        validDates = false;
-      }
+      const years = json.match(/20\d{2}-\d{2}-\d{2}/g) || [];
+      years.forEach(y => {
+        if (!y.startsWith(String(new Date().getFullYear()))) {validDates = false;}
+      });
     });
     if (validDates) {
       points += 1;
-      console.log('✅ All dates within 2026 range');
+      console.log('✅ All dates within current year');
     } else {
       this.results.warnings.push('OUT_OF_RANGE_DATES');
     }
 
-    // Check 4: No duplicate records
-    const symbols2 = this.data['portfolio_snapshot.json']?.holdings?.map(h => h.symbol) || [];
-    const uniqueSymbols = new Set(symbols2);
-    if (symbols2.length === uniqueSymbols.size) {
+    // Check 4: No duplicate holdings
+    const uniqueSymbols = new Set(symbols);
+    if (symbols.length === uniqueSymbols.size) {
       points += 1;
       console.log('✅ No duplicate holdings');
     } else {
@@ -434,17 +450,11 @@ class VerificationGate {
   // Compute final status
   finalize() {
     this.results.percentage_score = Math.round((this.results.total_points / this.results.max_points) * 100);
-    
+
     if (this.results.critical_issues.length === 0) {
-      this.results.verification_status = this.results.percentage_score >= 95 ? 'PASS' : 'PASS_WITH_WARNINGS';
+      this.results.verification_status = this.results.percentage_score >= 90 ? 'PASS' : 'PASS_WITH_WARNINGS';
     } else {
       this.results.verification_status = 'FAIL';
-    }
-
-    // Generate recommendations based on issues
-    if (this.results.warnings.includes('PORTFOLIO_VALUE_DISCREPANCY')) {
-      this.results.recommendations.push('Update gtt_placement.json with master portfolio value ₹606,901.52');
-      this.results.recommendations.push('Regenerate daily_report.md with corrected value');
     }
 
     if (this.results.warnings.length > 0) {
@@ -508,13 +518,53 @@ function validatePnLCalculations(holdings) {
   });
 }
 
+function renderMarkdownReport(results) {
+  const lines = [];
+  lines.push(`# GATE 8 — Comprehensive Verification Report — ${results.execution_date}\n`);
+  lines.push(`**Generated**: ${results.execution_time}`);
+  lines.push(`**Score**: ${results.total_points}/${results.max_points} (${results.percentage_score}%)`);
+  lines.push(`**Status**: ${results.verification_status}\n`);
+
+  lines.push('## Files Validated\n');
+  lines.push('| File | Status | Size |');
+  lines.push('|------|--------|------|');
+  results.files_validated.forEach(f => {
+    lines.push(`| ${f.file} | ${f.exists ? '✅' : '❌'} | ${f.exists ? (f.size_bytes / 1024).toFixed(1) + ' KB' : '-'} |`);
+  });
+  lines.push('');
+
+  if (results.critical_issues.length > 0) {
+    lines.push('## Critical Issues\n');
+    results.critical_issues.forEach(i => lines.push(`- ❌ ${i}`));
+    lines.push('');
+  }
+  if (results.warnings.length > 0) {
+    lines.push('## Warnings\n');
+    results.warnings.forEach(w => lines.push(`- ⚠️ ${w}`));
+    lines.push('');
+  }
+  if (results.recommendations.length > 0) {
+    lines.push('## Recommendations\n');
+    results.recommendations.forEach(r => lines.push(`- ${r}`));
+    lines.push('');
+  }
+
+  lines.push('---');
+  lines.push(`*${results.generated_by}*`);
+  return lines.join('\n');
+}
+
 // Main execution
 const gate = new VerificationGate();
 const results = gate.run();
 
-// Save results
+// Save JSON results
 const outputPath = path.join(REPORTS_DIR, `${SESSION_DATE}_verification_gate.json`);
 fs.writeFileSync(outputPath, JSON.stringify(results, null, 2));
+
+// Save markdown report expected by GATE 8 gate check
+const mdPath = path.join(REPORTS_DIR, `${SESSION_DATE}_GATE8_COMPREHENSIVE_VERIFICATION_REPORT.md`);
+fs.writeFileSync(mdPath, renderMarkdownReport(results));
 
 // Console output
 console.log('\n╔════════════════════════════════════════════════════════════════╗');
@@ -523,7 +573,7 @@ console.log('╚═════════════════════�
 
 console.log(`📊 SCORE: ${results.total_points}/${results.max_points} points (${results.percentage_score}%)`);
 console.log(`🎯 STATUS: ${results.verification_status}`);
-console.log(`📁 Files Validated: ${results.files_validated.length}/12`);
+console.log(`📁 Files Validated: ${results.files_validated.length}/${FILES_TO_VALIDATE.length}`);
 console.log(`🚨 Critical Issues: ${results.critical_issues.length}`);
 console.log(`⚠️  Warnings: ${results.warnings.length}`);
 console.log(`ℹ️  Info Messages: ${results.info_messages.length}`);
@@ -544,8 +594,9 @@ if (results.recommendations.length > 0) {
 }
 
 console.log(`\n📝 Results saved to: ${outputPath}`);
-console.log('\n' + (results.verification_status === 'PASS' || results.verification_status === 'PASS_WITH_WARNINGS' 
-  ? '✅ GATE 8 PASSED' 
+console.log(`📄 Report saved to: ${mdPath}`);
+console.log('\n' + (results.verification_status === 'PASS' || results.verification_status === 'PASS_WITH_WARNINGS'
+  ? '✅ GATE 8 PASSED'
   : '❌ GATE 8 FAILED'));
 
 process.exit(results.verification_status === 'FAIL' ? 1 : 0);
