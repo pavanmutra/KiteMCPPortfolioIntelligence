@@ -80,6 +80,11 @@
         // Commodities
         commoditiesGrid: document.getElementById('commoditiesGrid'),
         
+        // ETF Swings
+        etfSwingsGrid: document.getElementById('etfSwingsGrid'),
+        etfSummaryStats: document.getElementById('etfSummaryStats'),
+        etfStrategyNote: document.getElementById('etfStrategyNote'),
+        
         // Deep Value Screener
         deepValueTable: document.getElementById('deepValueTable'),
         deepValueBody: document.getElementById('deepValueBody'),
@@ -756,6 +761,80 @@
     }
 
     // ============================================
+    // Render Functions - ETF Swings
+    // ============================================
+    function renderEtfSwings(data) {
+        const swing = data?.etfSwings;
+        const etfs = swing?.etfs || (Array.isArray(swing) ? swing : []);
+
+        if (elements.etfSummaryStats) {
+            const buyCount = etfs.filter(e => e.signal === 'BUY_ON_DIP').length;
+            const waitCount = etfs.filter(e => e.signal === 'WAIT').length;
+            const avoidCount = etfs.filter(e => e.signal === 'AVOID').length;
+            elements.etfSummaryStats.innerHTML = [
+                `<span class="etf-stat etf-stat-buy">BUY_ON_DIP: ${buyCount}</span>`,
+                `<span class="etf-stat etf-stat-wait">WAIT: ${waitCount}</span>`,
+                `<span class="etf-stat etf-stat-avoid">AVOID: ${avoidCount}</span>`
+            ].join('');
+        }
+
+        if (elements.etfStrategyNote && swing?.strategy) {
+            const s = swing.strategy;
+            elements.etfStrategyNote.innerHTML =
+                `Strategy: Target ${s.target_pct}% · Max drawdown ${s.max_drawdown_pct}% · Stop rule: ${escapeHtml(s.stop_rule || '')} · R:R ${escapeHtml(s.risk_reward || '')} · Hold ${escapeHtml(s.holding_period_weeks || '')} weeks · Entry: ${escapeHtml(s.entry_rule || '')}`;
+        }
+
+        if (!etfs?.length) {
+            elements.etfSwingsGrid.innerHTML = '<p class="empty-state">No ETF swing data available.</p>';
+            return;
+        }
+
+        const cards = etfs.map(e => {
+            const price = e.current_price;
+            const priceDisplay = price != null ? `₹${price.toFixed(2)}` : 'N/A';
+            const signalClass = (e.signal || '').toLowerCase().replace('_', '-');
+            const volClass = (e.volatility_class || '').toLowerCase();
+            const rr = e.reward_risk_ratio;
+            const rrDisplay = rr != null && rr > 0 ? `${rr.toFixed(1)} : 1` : '--';
+            const dd = e.drawdown_risk_pct;
+            const ddDisplay = dd != null ? `${dd.toFixed(2)}%` : '--';
+            const target = e.target_price != null ? `₹${e.target_price.toFixed(2)}` : '--';
+            const stop = e.stop_loss != null ? `₹${e.stop_loss.toFixed(2)}` : '--';
+            const entryLow = e.entry_zone_low != null ? `₹${e.entry_zone_low.toFixed(2)}` : '--';
+            const entryHigh = e.entry_zone_high != null ? `₹${e.entry_zone_high.toFixed(2)}` : '--';
+            const bbLower = e.bollinger_lower != null ? `₹${e.bollinger_lower.toFixed(2)}` : '--';
+            const atr = e.atr14 != null ? `₹${e.atr14.toFixed(2)}` : '--';
+
+            return `
+                <article class="etf-swing-card etf-${signalClass}">
+                    <div class="etf-swing-top">
+                        <div>
+                            <div class="etf-swing-symbol">${escapeHtml(e.symbol)}</div>
+                            <div class="etf-swing-name">${escapeHtml(e.name || '')}</div>
+                        </div>
+                        <div class="etf-swing-badges">
+                            <span class="etf-swing-pill etf-pill-${signalClass}">${escapeHtml(e.signal || 'WAIT')}</span>
+                            <span class="etf-swing-pill etf-pill-vol etf-vol-${volClass}">${escapeHtml(e.volatility_class || '--')}</span>
+                        </div>
+                    </div>
+                    <div class="etf-swing-price">${priceDisplay}</div>
+                    <div class="etf-swing-grid">
+                        <span>Entry zone</span><strong>${entryLow} – ${entryHigh}</strong>
+                        <span>Target (${e.signal === 'BUY_ON_DIP' ? '+5%' : '5%'})</span><strong>${target}</strong>
+                        <span>Stop-loss</span><strong>${stop}</strong>
+                        <span>Risk/Reward</span><strong>${rrDisplay}</strong>
+                        <span>Drawdown risk</span><strong>${ddDisplay}</strong>
+                        <span>BB lower / ATR14</span><strong>${bbLower} / ${atr}</strong>
+                    </div>
+                    ${e.notes ? `<div class="etf-swing-notes">${escapeHtml(e.notes)}</div>` : ''}
+                </article>
+            `;
+        }).join('');
+
+        elements.etfSwingsGrid.innerHTML = cards;
+    }
+
+    // ============================================
     // Render Functions - Deep Value
     // ============================================
     function renderDeepValueScreener() {
@@ -867,6 +946,7 @@
         try { renderGTTStatus(data); } catch(e) { console.error('Error rendering GTT status:', e); if(dbg) dbg.innerHTML += "<br>Error: " + e; }
         try { renderOpportunities(data); } catch(e) { console.error('Error rendering opportunities:', e); if(dbg) dbg.innerHTML += "<br>Error: " + e; }
         try { renderCommodities(data); } catch(e) { console.error('Error rendering commodities:', e); if(dbg) dbg.innerHTML += "<br>Error: " + e; }
+        try { renderEtfSwings(data); } catch(e) { console.error('Error rendering ETF swings:', e); if(dbg) dbg.innerHTML += "<br>Error: " + e; }
         
         if (state.deepValueData) {
             try { populateDeepValueSectors(); } catch(e) { console.error('Error populating deep value sectors:', e); }

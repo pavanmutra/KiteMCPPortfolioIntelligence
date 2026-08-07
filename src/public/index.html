@@ -141,6 +141,10 @@
                     <span class="tab-icon">🛢️</span>
                     <span class="tab-label">Commodities</span>
                 </button>
+                <button class="tab" role="tab" aria-selected="false" data-tab="etf" id="tab-etf">
+                    <span class="tab-icon">📊</span>
+                    <span class="tab-label">ETF Swings</span>
+                </button>
                 <button class="tab" role="tab" aria-selected="false" data-tab="deepvalue" id="tab-deepvalue">
                     <span class="tab-icon">💎</span>
                     <span class="tab-label">Deep Value</span>
@@ -303,6 +307,18 @@
                     <div class="commodities-grid" id="commoditiesGrid">
                         <p class="empty-state">No commodity data available.</p>
                     </div>
+                </section>
+
+                <!-- ETF Swings Tab -->
+                <section class="tab-panel" role="tabpanel" id="panel-etf" aria-labelledby="tab-etf" hidden>
+                    <div class="panel-header">
+                        <h2>ETF Swing Setups</h2>
+                        <div class="etf-summary-stats" id="etfSummaryStats"></div>
+                    </div>
+                    <div class="etf-swings-grid" id="etfSwingsGrid">
+                        <p class="empty-state">No ETF swing data available.</p>
+                    </div>
+                    <div class="etf-strategy-note" id="etfStrategyNote"></div>
                 </section>
             </div>
         </main>

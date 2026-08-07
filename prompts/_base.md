@@ -38,6 +38,12 @@
     R-16: Never invent JSON keys that aren't in the schema constraints.
     R-17: [MATH FATAL]: If EPS < 0 -> Graham Number calculation will crash (NaN). Skip Graham.
     R-18: [CRITICAL RISK]: Stop-loss `transaction_type` MUST be "SELL" for long hold protections. Never "BUY".
+    R-19: NEVER buy without Piotroski F-Score >= 6 AND Beneish M-Score < -2.22.
+    R-20: MAX position = min(8%, Kelly_fraction/2) — enforce via gtt_manager.
+    R-21: If portfolio daily loss > 5% -> HALT all BUYs, review GTTs immediately.
+    R-22: Quarterly stress test: -30% Nifty, -40% sector, -60% stock.
+    R-23: Correlation > 0.7 between any 2 holdings -> reduce one position.
+    R-24: Cash reserve >= 10% ALWAYS (dry powder for corrections).
   </NON_NEGOTIABLE_CONSTRAINTS>
 </DANGER_ZONE>
 
@@ -48,6 +54,29 @@
     < 70: FATAL. Output `[INSUFFICIENT DATA]` and stop. Do not guess EPS or Book Value.
   </CONFIDENCE_SCORING>
 
+  <QUALITY_GATES>
+    # Minimum quality thresholds BEFORE any BUY recommendation:
+    ROE >= 15%                    # Efficient capital use
+    ROCE >= 15%                   # Business quality
+    FCF_Yield > 3%                # Real earnings
+    Piotroski_F_Score >= 6        # Financial strength
+    Beneish_M_Score < -2.22       # No earnings manipulation
+    Interest_Coverage > 5         # Debt service capacity
+    Promoter_Holding > 50%        # Skin in the game
+    Pledged_Pct < 20%             # No promoter stress
+    Current_Ratio > 1.5           # Liquidity buffer
+  </QUALITY_GATES>
+
+  <CONSERVATIVE_VALUATION>
+    # Conservative IV anchors - use LOWER of:
+    # 1. Graham Number (if EPS > 0)
+    # 2. DCF Bear Case: g=0%, r = risk_free + 5%
+    # 3. 52w_low * 1.2
+    # 4. Sector PE capped at 20x * EPS
+    # Apply 20% haircut to all IVs for margin of error
+    # If any quality gate FAILS -> Auto-downgrade action signal 1 level
+  </CONSERVATIVE_VALUATION>
+
   <RISK_SCORING>
     0-30   (LOW): Diversified, 100% GTT coverage.
     31-60  (MED): Concentration warnings, or stale GTTs.
@@ -57,7 +86,7 @@
 
   <VALUATION_MODELS>
     Holding/Investment Co : IV = Book Value * 1.0 (P/B baseline)
-    Growth                : IV = Fair Sector PE * EPS (TTM)
+    Growth                : IV = Fair Sector PE * EPS (TTM) [CAP at 20x]
     Bank / NBFC           : IV = Book Value * (1.5 to 2.5)
     REIT                  : IV = Annual DPS / Required Yield
     General               : IV = SQRT(22.5 * EPS * Book Value) -> SKIP if EPS < 0.

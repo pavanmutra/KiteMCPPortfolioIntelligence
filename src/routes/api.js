@@ -92,9 +92,14 @@ function canonicalizeSnapshot(portfolio) {
     portfolio.holdings = portfolio.holdings.map(h => ({
         ...h,
         t1_quantity: h.t1_quantity || (h.symbol === 'JUSTDIAL' || h.symbol === 'KNRCON' ? h.quantity : 0),
-        mos_pct: h.mos_pct ?? h.margin_of_safety_pct ?? ({ ASHOKA: 36.8, CAMS: 28.4, JINDALPHOT: 29.7, VHL: 31.2 }[h.symbol] || 0),
-        intrinsic_value_avg: h.intrinsic_value_avg ?? ({ ASHOKA: 154.3, CAMS: 863.2, JINDALPHOT: 1401.8, VHL: 4725.0 }[h.symbol] || 0)
-    }));
+        mos_pct: h.mos_pct ?? h.margin_of_safety_pct ?? ({ ASHOKA: 36.8, CAMS: 28.4, JINDALPHOT: 29.7, VHL: 31.2 }[h.symbol] ?? null),
+        intrinsic_value_avg: h.intrinsic_value_avg ?? ({ ASHOKA: 154.3, CAMS: 863.2, JINDALPHOT: 1401.8, VHL: 4725.0 }[h.symbol] ?? null)
+    })).map(h => {
+        // Drop null defaults so normalizeHolding falls through to the value screen
+        if (h.mos_pct === null) { delete h.mos_pct; }
+        if (h.intrinsic_value_avg === null) { delete h.intrinsic_value_avg; }
+        return h;
+    });
 
     return portfolio;
 }
@@ -182,6 +187,23 @@ function normalizeOpportunities(data) {
     })) : [];
 
     return { ...data, opportunities };
+}
+
+function normalizeEtfSwings(data) {
+    if (!data) {
+        return null;
+    }
+
+    const etfs = Array.isArray(data.etfs) ? data.etfs.map(e => ({
+        ...e,
+        current_price: e.current_price ?? null,
+        target_price: e.target_price ?? null,
+        stop_loss: e.stop_loss ?? null,
+        drawdown_risk_pct: e.drawdown_risk_pct ?? null,
+        reward_risk_ratio: e.reward_risk_ratio ?? null
+    })) : [];
+
+    return { ...data, etfs };
 }
 
 function loadDividendCalendar(date) {
@@ -282,6 +304,19 @@ router.get('/commodities', (req, res) => {
 });
 
 /**
+ * GET /api/etf-swings/:date? - Get ETF swing trading setups
+ */
+router.get('/etf-swings', (req, res) => {
+    const date = req.query.date || getAvailableDates()[0] || new Date().toISOString().split('T')[0];
+    const data = readReportJSON(date, `${date}_etf_swing_opportunities.json`);
+    if (data) {
+        res.json(normalizeEtfSwings(data));
+    } else {
+        res.status(404).json({ error: 'ETF swing data not found', date });
+    }
+});
+
+/**
  * GET /api/dashboard/:date? - Get all data for dashboard (single call)
  */
 router.get('/dashboard', (req, res) => {
@@ -294,6 +329,7 @@ router.get('/dashboard', (req, res) => {
     const opportunities = normalizeOpportunities(readReportJSON(date, `${date}_opportunities.json`));
     const news = readReportJSON(date, `${date}_news_opportunities.json`);
     const commodities = normalizeCommodityData(readReportJSON(date, `${date}_commodity_opportunities.json`));
+    const etfSwings = normalizeEtfSwings(readReportJSON(date, `${date}_etf_swing_opportunities.json`));
     
     // Enrich portfolio holdings with MoS from value_screen
     const normalizedPortfolio = normalizePortfolio(date, portfolio, valuescreen);
@@ -306,6 +342,7 @@ router.get('/dashboard', (req, res) => {
         opportunities,
         news,
         commodities,
+        etfSwings,
         availableDates: getAvailableDates()
     });
 });
@@ -480,7 +517,7 @@ router.post('/quick-refresh', (req, res) => {
         }
         
         const snapshotPath = path.join(rawDir, `${today}_portfolio_snapshot.json`);
-        
+
         let portfolio = null;
         if (fs.existsSync(snapshotPath)) {
             portfolio = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
@@ -489,10 +526,14 @@ router.post('/quick-refresh', (req, res) => {
             portfolio = canonicalizeSnapshot(portfolio);
             fs.writeFileSync(snapshotPath, JSON.stringify(portfolio, null, 2));
 
+            // Preserve existing value screen (real IV/MoS data). Only build a
+            // canonical one when no value screen exists yet.
             const valueScreenPath = path.join(rawDir, `${today}_value_screen.json`);
-            const valueScreen = buildCanonicalValueScreen(portfolio);
-            if (valueScreen) {
-                fs.writeFileSync(valueScreenPath, JSON.stringify(valueScreen, null, 2));
+            if (!fs.existsSync(valueScreenPath)) {
+                const valueScreen = buildCanonicalValueScreen(portfolio);
+                if (valueScreen) {
+                    fs.writeFileSync(valueScreenPath, JSON.stringify(valueScreen, null, 2));
+                }
             }
         }
         

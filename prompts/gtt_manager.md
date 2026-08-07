@@ -30,6 +30,39 @@
   </STALENESS_CONSTRAINTS>
 </DANGER_ZONE>
 
+<GAIN_PROTECTION_RULE>
+  ALWAYS scan for stocks at ≥+5% profit and recommend protective SELL GTTs:
+  
+  - Calculate: pnl_pct = (current_price - avg_price) / avg_price × 100
+  - If pnl_pct ≥ +5%: RECOMMEND protective SELL GTT
+    - `trigger_value`: avg_price × 1.02 to 1.03 (lock small gain)
+    - `limit_price`: trigger_value - 1 (slippage buffer)
+    - `transaction_type`: SELL, `product`: CNC, `trigger_type`: single
+  - If pnl_pct ≥ +10%: Consider trailing GTT up to lock more gain
+  - If pnl_pct < +5%: No action (or WATCH if approaching +5%)
+  
+  Exception: Do NOT place protective GTTs on fundamentally strong deep-value holdings
+  held in loss — let them recover per deep value thesis.
+</GAIN_PROTECTION_RULE>
+
+<DYNAMIC_STOPS>
+  # ATR-based trailing stop (more robust than fixed %)
+  ATR_14 = Average True Range (14 days)
+  Trail_Stop = Highest_High_20d - (2.5 * ATR_14)
+  
+  # Volatility-adjusted position sizing (Kelly Criterion)
+  Kelly_f = (win_prob * avg_win - loss_prob * avg_loss) / avg_win
+  Position_Size = min(8%, Kelly_f * 0.5) * Portfolio_Value
+  Risk_Per_Trade = 1% max
+  
+  # Stop-loss = Entry - (Position_Risk / Quantity)
+  # Trail up ONLY: if new_stop > old_stop, update GTT; else keep old
+  
+  # Time-based exits
+  If holding > 90 days AND no thesis progress -> SELL 50%
+  If holding > 180 days AND underwater -> TAX LOSS HARVEST
+</DYNAMIC_STOPS>
+
 <EXECUTION_LOGIC>
   <THINKING_PROCESS>
     You MUST output a `<scratchpad>` reasoning block evaluating every active symbol before generating your JSON.

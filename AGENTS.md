@@ -72,6 +72,8 @@ The repo is a Node.js application for portfolio intelligence, reporting, and Kit
 │   └─ For each holding: web search screener.in {SYMBOL} for EPS, BV, P/E    │
 │ • 2026-MM-DD_opportunities.json        ← AI scans via prompts/             │
 │ • 2026-MM-DD_dividend_calendar.json    ← AI fetches via prompts/           │
+│ • 2026-MM-DD_etf_candles_raw.json      ← via kite_get_historical_data()    │
+│   └─ ~97 daily candles per ETF (prompts/etf-swing-trading/SKILL.md)        │
 └─────────────────────────────────────────────────────────────────────────────┘
                                      ↓
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -127,6 +129,7 @@ npm run export         # Generate portfolio Excel
 npm run export:weekly  # Generate weekly export
 npm run check         # Check gate status
 npm run workflow       # Run automated workflow
+npm run etf:scan       # ETF swing scan (deterministic indicators)
 ```
 
 ### Testing
@@ -163,6 +166,14 @@ When creating daily report JSON files, always include ALL fields:
 ### dividend_calendar.json
 - `buybacks[]`: [{symbol, company, current_price, buyback_price, premium_pct, record_date}]
 - `sources`: {buybacks: string}
+
+### etf_candles_raw.json
+- `report_date`, `fetched_at`, `data_source`
+- `candles[symbol]`: `[{date, open, high, low, close, volume}]` — ~97 daily candles per ETF
+
+### etf_swing_opportunities.json
+- `report_date`, `strategy`, `scan_status`
+- Each ETF: `symbol`, `current_price`, `sma20`, `sma50`, `ema20`, `ema50`, `bollinger_upper`, `bollinger_lower`, `atr14`, `signal`, `entry_zone_low`, `entry_zone_high`, `entry_50_pct`, `entry_100_pct`, `target_price`, `stop_loss`, `reward_risk_ratio`, `drawdown_risk_pct`, `volatility_class`, `notes`
 
 Field mismatch causes "undefined" values in reports.
 
@@ -213,6 +224,7 @@ The web dashboard (`npm run web`) provides a visual interface:
 | Opportunities | `opportunities.json` | Web-scanned ideas |
 | Commodities | `commodity_opportunities.json` | MCX prices |
 | Deep Value | `deep_value_screener.json` | Screener results |
+| ETF Swings | `etf_swing_opportunities.json` | Low-drawdown swing signals |
 
 ## API Endpoints
 
@@ -226,6 +238,7 @@ The web dashboard (`npm run web`) provides a visual interface:
 | `/api/commodities` | MCX prices |
 | `/api/opportunities` | Opportunities |
 | `/api/deepvalue` | Deep value stocks |
+| `/api/etf-swings` | ETF swing signals |
 | `/api/data-status` | Freshness status |
 
 ## New India-Specific Skills (v1.2)
@@ -280,6 +293,26 @@ npm run gtt:auto      # 3. Identify unprotected holdings
 # Then manually execute GTT orders via kite_place_gtt_order()
 npm run web           # 4. View dashboard
 ```
+
+## ETF Swing Trading Scan
+
+Low-drawdown, 5%-target swing signals on liquid NSE ETFs (`prompts/etf-swing-trading/SKILL.md`).
+
+**Data (MCP first):**
+1. `kite_search_instruments()` → resolve exact NSE tradingsymbols (e.g. `MOALPHA50`, not `NIFTYALPHA50`/`ALPHA50`)
+2. `kite_get_historical_data()` → ~90–97 daily candles per ETF (interval=`day`), for the watchlist in `prompts/etf-swing-trading/SKILL.md`
+3. Save to `reports/YYYY-MM-DD/raw_data/YYYY-MM-DD_etf_candles_raw.json` with `candles` wrapper + `report_date`/`fetched_at`/`data_source`
+
+**Scan:**
+```bash
+npm run etf:scan       # reads raw candles, writes etf_swing_opportunities.json
+```
+- The scanner derives the date from the system clock. To scan a specific report date (e.g. after a date rollover), set `ETF_SCAN_DATE`:
+```bash
+ETF_SCAN_DATE=2026-08-06 npm run etf:scan   # or in PowerShell: $env:ETF_SCAN_DATE='2026-08-06'; npm run etf:scan
+```
+
+**Signal rules:** ATR% <1.5 LOW / 1.5–2.5 MEDIUM / >2.5 HIGH; SMA20 < SMA50 → AVOID; stop = max(2% drawdown, 1.5×ATR); target 5%; 1:2.5–1:3 R:R; 50/50 staggered entry.
 
 ## Skill Integration
 

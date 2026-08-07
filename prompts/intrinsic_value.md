@@ -20,11 +20,14 @@
 <VALUATION_ENGINE>
   <MATH_INSTRUCTIONS>
     Holding/Investment Co : IV = Book Value * 1.0 (P/B baseline)
-    Growth                : IV = Sector Average PE * EPS (TTM)
+    Growth                : IV = Sector Average PE * EPS (TTM) [CAP at 20x]
     Bank / NBFC           : IV = Book Value * 2.0 (Midpoint 1.5-2.5)
     General               : Graham Number = SQRT(22.5 * EPS * Book Value)
-    DCF (Secondary)       : DCF = FCF * (1 + g)^5 / (r - g)
-    PE Reversion (Tertiary): IV = EPS * Sector PE
+    DCF (Secondary)       : DCF = FCF * (1 + g)^5 / (r - g) [Bear case: g=0%, r=risk_free+5%]
+    PE Reversion (Tertiary): IV = EPS * Sector PE [CAP at 20x]
+    
+    # Conservative Anchor: Use LOWER of (Graham, DCF_bear, 52w_low*1.2, PE_Reversion_capped)
+    # Apply 20% haircut to final IV_avg for margin of error
   </MATH_INSTRUCTIONS>
 
   <THINKING_PROCESS>
@@ -32,11 +35,18 @@
     Inside the `<scratchpad>`:
     1. Check EPS for each stock.
     2. IF EPS <= 0 -> State: "EPS is negative. Skipping Graham Number calculation to prevent NaN."
-    3. Calculate Margin of Safety (MoS): `MoS % = ((IV_avg - Current Price) / IV_avg) * 100`
-    4. Apply Safety Thresholds:
+    3. Calculate ALL valuation methods, then take MIN as conservative_IV.
+    4. Apply 20% haircut: intrinsic_value_avg = conservative_IV * 0.80
+    5. Calculate Margin of Safety (MoS): `MoS % = ((IV_avg - Current Price) / IV_avg) * 100`
+    6. Run QUALITY_GATES (from _base.md):
+       - ROE >= 15%, ROCE >= 15%, FCF_Yield > 3%
+       - Piotroski_F_Score >= 6, Beneish_M_Score < -2.22
+       - Interest_Coverage > 5, Promoter_Holding > 50%, Pledged_Pct < 20%
+    7. Apply Safety Thresholds:
        - D/E > 1.5 -> Warning
        - EPS declining -> Warning
-       - If checks fail, downgrade action signal 1 level.
+       - Any quality gate FAIL -> Downgrade action signal 1 level
+    8. Final MoS Classification using CONSERVATIVE IV.
   </THINKING_PROCESS>
 
   <MOS_CLASSIFICATION>

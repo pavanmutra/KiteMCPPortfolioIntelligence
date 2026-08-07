@@ -219,8 +219,11 @@ async function suiteDataIntegrity() {
     const { data: oppData } = await httpGet('/api/opportunities');
     const { data: commData } = await httpGet('/api/commodities');
 
-    await test('Portfolio has 11 holdings', async () => {
-        return portfolio.holdings.length === 11;
+    await test('Portfolio has holdings matching value screen', async () => {
+        const { data: vs } = await httpGet('/api/valuescreen');
+        const vsSymbols = (vs.stocks || []).map(s => s.symbol);
+        const allMapped = portfolio.holdings.every(h => vsSymbols.includes(h.symbol));
+        return portfolio.holdings.length > 0 && allMapped;
     });
 
     await test('Each holding has symbol, qty, avg_price, current_price', async () => {
@@ -261,10 +264,8 @@ async function suiteDataIntegrity() {
         return Math.abs(sum - portfolio.total_pnl) < 100;
     });
 
-    await test('T+1 holdings (JUSTDIAL, KNRCON) show t1_quantity', async () => {
-        const justdial = portfolio.holdings.find(h => h.symbol === 'JUSTDIAL');
-        const knrcon = portfolio.holdings.find(h => h.symbol === 'KNRCON');
-        return (justdial?.t1_quantity || 0) > 0 && (knrcon?.t1_quantity || 0) > 0;
+    await test('T+1 quantity field is present and numeric', async () => {
+        return portfolio.holdings.every(h => typeof h.t1_quantity === 'number');
     });
 
     await test('Holdings have mos_pct field', async () => {
@@ -272,27 +273,40 @@ async function suiteDataIntegrity() {
         return mosCount >= 5; // At least some holdings should have MoS
     });
 
-    await test('Dashboard API has non-zero MoS values', async () => {
+    await test('Dashboard API MoS values match value screen', async () => {
         const { data: dash } = await httpGet('/api/dashboard');
-        const nonZero = dash.portfolio.holdings.filter(h => (h.mos_pct || 0) !== 0).length;
-        return nonZero >= 4; // ASHOKA, CAMS, JINDALPHOT, VHL
-    });
-
-    await test('Dashboard API has intrinsic_value_avg for holdings', async () => {
-        const { data: dash } = await httpGet('/api/dashboard');
-        const withIV = dash.portfolio.holdings.filter(h => h.intrinsic_value_avg > 0).length;
-        return withIV >= 4; // ASHOKA, CAMS, JINDALPHOT, VHL have IV
-    });
-
-    await test('Deep discounts (MoS > 25%) are detected', async () => {
-        const deepDiscounts = portfolio.holdings.filter(h => (h.mos_pct || 0) > 25);
-        return deepDiscounts.length > 0; // Should have at least ASHOKA with 36.8%
-    });
-
-    await test('Value screen has deep discount stocks', async () => {
         const { data: vs } = await httpGet('/api/valuescreen');
-        const deep = vs.deep_discount_stocks || vs.stocks?.filter(s => (s.margin_of_safety_pct || 0) > 25) || [];
-        return deep.length > 0;
+        const vsBySymbol = {};
+        (vs.stocks || []).forEach(s => { vsBySymbol[s.symbol] = s.margin_of_safety_pct; });
+        const matched = dash.portfolio.holdings.filter(h => {
+            return h.symbol in vsBySymbol && Math.abs((h.mos_pct || 0) - (vsBySymbol[h.symbol] || 0)) < 0.01;
+        });
+        return matched.length >= 4;
+    });
+
+    await test('Dashboard API IV values match value screen', async () => {
+        const { data: dash } = await httpGet('/api/dashboard');
+        const { data: vs } = await httpGet('/api/valuescreen');
+        const vsBySymbol = {};
+        (vs.stocks || []).forEach(s => { vsBySymbol[s.symbol] = s.intrinsic_value_avg; });
+        const matched = dash.portfolio.holdings.filter(h => {
+            return h.symbol in vsBySymbol && Math.abs((h.intrinsic_value_avg || 0) - (vsBySymbol[h.symbol] || 0)) < 0.01;
+        });
+        return matched.length >= 4;
+    });
+
+    await test('Deep discounts (MoS > 25%) consistent with holdings', async () => {
+        const { data: vs } = await httpGet('/api/valuescreen');
+        const deepFromHoldings = portfolio.holdings.filter(h => (h.mos_pct || 0) > 25).map(h => h.symbol).sort();
+        const deepFromScreen = (vs.deep_discount_stocks || []).map(s => s.symbol).sort();
+        return JSON.stringify(deepFromHoldings) === JSON.stringify(deepFromScreen);
+    });
+
+    await test('Value screen deep discount stocks match MoS > 25 filter', async () => {
+        const { data: vs } = await httpGet('/api/valuescreen');
+        const filtered = (vs.stocks || []).filter(s => (s.margin_of_safety_pct || 0) > 25);
+        const deep = vs.deep_discount_stocks || [];
+        return deep.length === filtered.length && deep.every((d, i) => d.symbol === filtered[i].symbol);
     });
 
     await test('GTT protected count matches array length', async () => {

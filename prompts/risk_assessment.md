@@ -54,7 +54,19 @@ Flag:
 - Tax loss candidates > 2 → Review for harvesting
 - Large losses > 1 → Immediate attention
 
-### Step 6: Calculate Overall Risk Score
+### Step 6: Portfolio VaR & Stress Testing
+- 1-day 95% VaR = Portfolio_Value * Portfolio_Vol * 1.65
+- Correlation matrix across all holdings (flag if any pair > 0.7)
+- Max Drawdown scenarios:
+  - Nifty -20%: estimate portfolio impact
+  - Sector -30%: estimate sector concentration impact
+  - Individual stock -50%: largest position impact
+- Kelly optimal position size: f* = (bp - q)/b
+  where b = upside/downside, p = win prob, q = 1-p
+- Position cap: min(8%, Kelly_fraction * 0.5)
+- Cash reserve check: >= 10% of portfolio value
+
+### Step 7: Calculate Overall Risk Score
 Score from 0-100:
 | Factor | Points |
 |--------|--------|

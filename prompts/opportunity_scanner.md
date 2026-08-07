@@ -29,11 +29,19 @@
 
   <STEP_2_FILTERS>
     Every candidate MUST pass:
-    - Market Cap > ₹500 Cr (Fail -> Skip)
-    - P/E (Medium-term) < 30
-    - P/E (Long-term) < 20
-    - Debt/Equity < 1.5
-    - Promoter Holding > 50%
+    - Market Cap > ₹1000 Cr
+    - ROE > 15%
+    - ROCE > 15%
+    - FCF > 0 for 3+ years
+    - Piotroski F-Score >= 6
+    - Beneish M-Score < -2.22
+    - P/E (Medium-term) < 25
+    - P/E (Long-term) < 18
+    - Debt/Equity < 1.0
+    - Promoter Holding > 55%
+    - Pledged % < 15%
+    - Interest Coverage > 5x
+    - Current Ratio > 1.5
   </STEP_2_FILTERS>
 
   <STEP_3_FUNDAMENTAL_CHECK>

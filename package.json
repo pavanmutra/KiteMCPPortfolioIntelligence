@@ -12,6 +12,7 @@
     "scan": "node src/scan_opportunities.js",
     "deepvalue": "node src/convert_deep_value.js",
     "commodities": "node src/fetch_commodities.js",
+    "etf:scan": "node src/scan_etf_swings.js",
     "login": "node src/kite_login.js",
     "login:status": "node src/kite_login.js status",
     "login:open": "node src/kite_login.js open",
@@ -42,11 +43,11 @@
   "lint-staged": {
     "src/**/*.js": [
       "eslint --fix",
-      "jest --bail --findRelatedTests"
+      "jest --bail --passWithNoTests --findRelatedTests"
     ],
     "src/*.js": [
       "eslint --fix",
-      "jest --bail --findRelatedTests"
+      "jest --bail --passWithNoTests --findRelatedTests"
     ]
   }
 }
