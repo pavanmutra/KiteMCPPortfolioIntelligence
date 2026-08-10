@@ -164,7 +164,7 @@ When creating daily report JSON files, always include ALL fields:
 - Each opportunity: `current_price`, `target_price`, `upside_pct`
 
 ### dividend_calendar.json
-- `buybacks[]`: [{symbol, company, current_price, buyback_price, premium_pct, record_date}]
+- `buybacks[]`: [{symbol, company, current_price, buyback_price, premium_pct, record_date}] — may be empty if no active buybacks
 - `sources`: {buybacks: string}
 
 ### etf_candles_raw.json

@@ -7,78 +7,9 @@ const rawDir = path.join(reportsDir, today, 'raw_data');
 const outputFile = path.join(rawDir, `${today}_dividend_calendar.json`);
 const rootOutputFile = path.join(reportsDir, `${today}_dividend_calendar.json`);
 
-const allBuybacksData = [
-  {
-    symbol: 'AUROBINDO',
-    company: 'Aurobindo Pharma',
-    buyback_price: 1475,
-    current_price: 1330,
-    premium_pct: 10.9,
-    record_date: '2026-04-17',
-    open_date: '2026-04-22',
-    close_date: '2026-05-02',
-    size_crore: 800,
-    type: 'Tender Offer',
-    confirmed: true,
-    note: 'Buyback at ₹1475, record date April 17'
-  },
-  {
-    symbol: 'TITAN',
-    company: 'Titan Company',
-    buyback_price: null,
-    current_price: 3200,
-    premium_pct: null,
-    record_date: '2026-04-15',
-    open_date: null,
-    close_date: null,
-    size_crore: 2000,
-    type: 'Tender Offer',
-    confirmed: false,
-    note: 'News speculation - not confirmed'
-  },
-  {
-    symbol: 'HAVELLS',
-    company: 'Havells India',
-    buyback_price: null,
-    current_price: 1450,
-    premium_pct: null,
-    record_date: '2026-04-20',
-    open_date: null,
-    close_date: null,
-    size_crore: 1500,
-    type: 'Tender Offer',
-    confirmed: false,
-    note: 'Announced in Q3 FY26'
-  },
-  {
-    symbol: 'BALKRISIND',
-    company: 'Balkrishna Industries',
-    buyback_price: null,
-    current_price: 2400,
-    premium_pct: null,
-    record_date: '2026-04-25',
-    open_date: null,
-    close_date: null,
-    size_crore: 500,
-    type: 'Open Market',
-    confirmed: false,
-    note: 'Possible buyback under discussion'
-  },
-  {
-    symbol: 'BOSCH',
-    company: 'Bosch Ltd',
-    buyback_price: null,
-    current_price: 28000,
-    premium_pct: null,
-    record_date: '2026-05-01',
-    open_date: null,
-    close_date: null,
-    size_crore: 1000,
-    type: 'Tender Offer',
-    confirmed: false,
-    note: 'Potential buyback expected'
-  }
-];
+// Buyback data - fetch from Chittorgarh.com: https://www.chittorgarh.com/report/latest-buyback-issues-in-india/80/
+// As of Aug 10, 2026: No active buybacks in 2026 (verified from Chittorgarh - Total Records: 0)
+const allBuybacksData = [];
 
 function buildCalendar() {
   const confirmedBuybacks = allBuybacksData.filter(b => b.buyback_price !== null);

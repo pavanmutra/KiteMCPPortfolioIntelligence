@@ -28,12 +28,17 @@ dividend_yield = (annual_dividend / current_price) × 100
 ```
 
 ### Step 4: Track Upcoming Buybacks
-Web search for buybacks:
+Fetch buyback data from Chittorgarh (primary source):
+```
+1. https://www.chittorgarh.com/report/latest-buyback-issues-in-india/80/ (current buyback list)
+2. https://www.chittorgarh.com/calendar/buyback-calendar/5/ (buyback calendar)
+```
+Fallback web search:
 ```
 1. "India stock buyback 2026 announced tender"
-2. "Buyback offers April May 2026 NSE BSE"
-3. site:chittorgarh.com buyback offers India
+2. "Buyback offers NSE BSE"
 ```
+Note: As of Aug 2026, Chittorgarh shows "Total Records: 0" for 2026 buybacks.
 
 ### Step 5: Calculate Premium
 For buybacks with confirmed price:
@@ -58,21 +63,7 @@ premium_pct = ((buyback_price - current_price) / current_price) × 100
       "last_dividend_date": "2025-08-15"
     }
   ],
-  "buybacks": [
-    {
-      "symbol": "AUROBINDO",
-      "company": "Aurobindo Pharma Ltd",
-      "current_price": 1330,
-      "buyback_price": 1475,
-      "premium_pct": 10.9,
-      "record_date": "2026-04-17",
-      "open_date": "2026-04-22",
-      "close_date": "2026-05-02",
-      "size_crore": 800,
-      "type": "Tender Offer",
-      "note": "Buyback at ₹1475, record date April 17"
-    }
-  ],
+  "buybacks": [],
   "total_expected_annual_dividend": 3050,
   "sources": {
     "dividends": "Screener.in, NSE Corporate Actions",
