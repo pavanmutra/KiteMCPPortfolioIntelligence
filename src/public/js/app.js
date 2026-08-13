@@ -781,7 +781,7 @@
         if (elements.etfStrategyNote && swing?.strategy) {
             const s = swing.strategy;
             elements.etfStrategyNote.innerHTML =
-                `Strategy: Target ${s.target_pct}% · Max drawdown ${s.max_drawdown_pct}% · Stop rule: ${escapeHtml(s.stop_rule || '')} · R:R ${escapeHtml(s.risk_reward || '')} · Hold ${escapeHtml(s.holding_period_weeks || '')} weeks · Entry: ${escapeHtml(s.entry_rule || '')}`;
+                `Strategy: T1 +${s.target_1_pct ?? 3}% · T2 +${s.target_2_pct ?? 6}% · Stop: ${escapeHtml(s.stop_rule || '')} · R:R ${escapeHtml(s.risk_reward || '')} · Hold ${escapeHtml(s.holding_period_sessions || '5-15')} sessions · Entry: ${escapeHtml(s.entry_rule || '')}`;
         }
 
         if (!etfs?.length) {
@@ -796,14 +796,16 @@
             const volClass = (e.volatility_class || '').toLowerCase();
             const rr = e.reward_risk_ratio;
             const rrDisplay = rr != null && rr > 0 ? `${rr.toFixed(1)} : 1` : '--';
-            const dd = e.drawdown_risk_pct;
-            const ddDisplay = dd != null ? `${dd.toFixed(2)}%` : '--';
-            const target = e.target_price != null ? `₹${e.target_price.toFixed(2)}` : '--';
+            const l1 = e.entry_level_1 != null ? `₹${e.entry_level_1.toFixed(2)}` : '--';
+            const l2 = e.entry_level_2 != null ? `₹${e.entry_level_2.toFixed(2)}` : '--';
+            const t1 = e.target_1_price != null ? `₹${e.target_1_price.toFixed(2)}` : '--';
+            const t2 = e.target_2_price != null ? `₹${e.target_2_price.toFixed(2)}` : '--';
             const stop = e.stop_loss != null ? `₹${e.stop_loss.toFixed(2)}` : '--';
-            const entryLow = e.entry_zone_low != null ? `₹${e.entry_zone_low.toFixed(2)}` : '--';
-            const entryHigh = e.entry_zone_high != null ? `₹${e.entry_zone_high.toFixed(2)}` : '--';
-            const bbLower = e.bollinger_lower != null ? `₹${e.bollinger_lower.toFixed(2)}` : '--';
-            const atr = e.atr14 != null ? `₹${e.atr14.toFixed(2)}` : '--';
+            const rsi = e.rsi14 != null ? e.rsi14.toFixed(1) : '--';
+            const sessions = e.holding_sessions || '5-15';
+            const newsBadge = e.impact_rating
+                ? `<span class="etf-swing-pill etf-pill-vol">News ${escapeHtml(e.impact_rating)} ${e.impact_score != null ? e.impact_score + '/10' : ''} · 3m ${escapeHtml(e.swing_probability_3m || 'n/a')}</span>`
+                : '';
 
             return `
                 <article class="etf-swing-card etf-${signalClass}">
@@ -815,16 +817,19 @@
                         <div class="etf-swing-badges">
                             <span class="etf-swing-pill etf-pill-${signalClass}">${escapeHtml(e.signal || 'WAIT')}</span>
                             <span class="etf-swing-pill etf-pill-vol etf-vol-${volClass}">${escapeHtml(e.volatility_class || '--')}</span>
+                            ${newsBadge}
                         </div>
                     </div>
                     <div class="etf-swing-price">${priceDisplay}</div>
                     <div class="etf-swing-grid">
-                        <span>Entry zone</span><strong>${entryLow} – ${entryHigh}</strong>
-                        <span>Target (${e.signal === 'BUY_ON_DIP' ? '+5%' : '5%'})</span><strong>${target}</strong>
+                        <span>Entry L1 (50%)</span><strong>${l1}</strong>
+                        <span>Entry L2 (50%)</span><strong>${l2}</strong>
+                        <span>Target 1 (+3%)</span><strong>${t1}</strong>
+                        <span>Target 2 (+6%)</span><strong>${t2}</strong>
                         <span>Stop-loss</span><strong>${stop}</strong>
                         <span>Risk/Reward</span><strong>${rrDisplay}</strong>
-                        <span>Drawdown risk</span><strong>${ddDisplay}</strong>
-                        <span>BB lower / ATR14</span><strong>${bbLower} / ${atr}</strong>
+                        <span>RSI14</span><strong>${rsi}</strong>
+                        <span>Sessions</span><strong>${sessions}</strong>
                     </div>
                     ${e.notes ? `<div class="etf-swing-notes">${escapeHtml(e.notes)}</div>` : ''}
                 </article>

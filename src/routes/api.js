@@ -200,10 +200,31 @@ function normalizeEtfSwings(data) {
         target_price: e.target_price ?? null,
         stop_loss: e.stop_loss ?? null,
         drawdown_risk_pct: e.drawdown_risk_pct ?? null,
-        reward_risk_ratio: e.reward_risk_ratio ?? null
+        reward_risk_ratio: e.reward_risk_ratio ?? null,
+        rsi14: e.rsi14 ?? null,
+        ema200: e.ema200 ?? null,
+        swing_high: e.swing_high ?? null,
+        correction_pct: e.correction_pct ?? null,
+        entry_level_1: e.entry_level_1 ?? null,
+        entry_level_2: e.entry_level_2 ?? null,
+        target_1_price: e.target_1_price ?? null,
+        target_1_pct: e.target_1_pct ?? null,
+        target_2_price: e.target_2_price ?? null,
+        target_2_pct: e.target_2_pct ?? null,
+        holding_sessions: e.holding_sessions ?? '5-15',
+        trend_overview: e.trend_overview ?? null,
+        setup_reason: e.setup_reason ?? null,
+        impact_rating: e.impact_rating ?? null,
+        impact_score: e.impact_score ?? null,
+        swing_probability_3m: e.swing_probability_3m ?? null
     })) : [];
 
-    return { ...data, etfs };
+    const topPicks = Array.isArray(data.top_picks) ? data.top_picks.map(p => ({
+        ...p,
+        news_sources: Array.isArray(p.news_sources) ? p.news_sources : []
+    })) : [];
+
+    return { ...data, etfs, top_picks: topPicks };
 }
 
 function loadDividendCalendar(date) {

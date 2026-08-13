@@ -204,8 +204,9 @@ if (etfData && Array.isArray(etfData.etfs) && etfData.etfs.length > 0) {
     const actionable = etfData.etfs.filter(e => e.signal === 'BUY_ON_DIP');
     const waiting = etfData.etfs.filter(e => e.signal === 'WAIT');
     const avoid = etfData.etfs.filter(e => e.signal === 'AVOID');
+    const topPicks = Array.isArray(etfData.top_picks) ? etfData.top_picks : [];
     md += `- **Scan**: ${etfData.scan_status || 'LIVE'} · ${etfData.etfs.length} ETFs watched\n`;
-    md += `- **Actionable (BUY_ON_DIP)**: ${actionable.length} · **WAIT**: ${waiting.length} · **AVOID**: ${avoid.length}\n\n`;
+    md += `- **Actionable (BUY_ON_DIP)**: ${actionable.length} · **WAIT**: ${waiting.length} · **AVOID**: ${avoid.length} · **Top Picks**: ${topPicks.length}\n\n`;
     if (etfData.strategy) {
         const strat = etfData.strategy;
         if (typeof strat === 'string') {
@@ -213,34 +214,58 @@ if (etfData && Array.isArray(etfData.etfs) && etfData.etfs.length > 0) {
         } else {
             md += '**Strategy**: ';
             const parts = [];
-            if (strat.target_pct) {parts.push(`Target +${strat.target_pct}%`);}
+            if (strat.target_1_pct) {parts.push(`T1 +${strat.target_1_pct}%`);}
+            if (strat.target_2_pct) {parts.push(`T2 +${strat.target_2_pct}%`);}
             if (strat.max_drawdown_pct) {parts.push(`Max DD ${strat.max_drawdown_pct}%`);}
             if (strat.stop_rule) {parts.push(`Stop ${strat.stop_rule}`);}
             if (strat.risk_reward) {parts.push(`R:R ${strat.risk_reward}`);}
             if (strat.entry_rule) {parts.push(`Entry ${strat.entry_rule}`);}
             if (parts.length > 0) {md += parts.join(' · ');}
-            if (strat.holding_period_weeks) {md += ` (${strat.holding_period_weeks})`;}
+            if (strat.holding_period_sessions) {md += ` (hold ${strat.holding_period_sessions} sessions)`;}
             md += '\n\n';
         }
     }
 
+    // Top picks — full mentor format (1-9)
+    if (topPicks.length > 0) {
+        md += '### 🏆 Top ETF Picks (Official-News Verified)\n\n';
+        topPicks.forEach(p => {
+            const newsStatus = p.news_summary
+                ? `${p.impact_rating || 'NEUTRAL'} (${p.impact_score != null ? p.impact_score + '/10' : 'n/a'}) — ${p.news_summary}`
+                : 'Not yet verified (Step 3.5 pending)';
+            const sources = Array.isArray(p.news_sources) && p.news_sources.length > 0
+                ? p.news_sources.join(', ')
+                : 'none cited';
+            const prob = p.swing_probability_3m || 'Not rated';
+            md += `**#${p.rank} ${p.symbol}** — ${p.name || ''}\n`;
+            md += `1. **CMP & Trend**: ₹${p.current_price} · ${p.trend_overview || '—'}\n`;
+            md += `2. **Setup**: ${p.setup_reason || '—'}\n`;
+            md += `3. **Entry**: L1 ₹${p.entry_level_1} (50%) · L2 ₹${p.entry_level_2} (50%)\n`;
+            md += `4. **Targets & Timeline**: T1 ₹${p.target_1_price} (+${p.target_1_pct}%) · T2 ₹${p.target_2_price} (+${p.target_2_pct}%) · Hold ${p.holding_sessions || '5-15'} sessions\n`;
+            md += `5. **Stop-Loss**: ₹${p.stop_loss}\n`;
+            md += `6. **R:R & Execution**: ${p.reward_risk_ratio}:1 — ${p.execution_advice || ''}\n`;
+            md += `7. **News & Impact**: ${newsStatus} (sources: ${sources})\n`;
+            md += `8. **3-Month Probability**: ${prob}\n\n`;
+        });
+    }
+
     if (actionable.length > 0) {
         md += '### 🟢 Actionable Setups (BUY_ON_DIP)\n';
-        md += '| ETF | CMP | Entry Zone | 50% Entry | 100% Entry | Target | Stop Loss | R:R | ATR% | Signal |\n';
-        md += '|-----|-----|------------|-----------|------------|--------|-----------|-----|------|--------|\n';
+        md += '| ETF | CMP | RSI | Trend | Entry L1 | L2 | T1 (+3%) | T2 (+6%) | Stop | R:R | Sessions | Signal |\n';
+        md += '|-----|-----|-----|-------|----------|----|----------|----------|------|-----|----------|--------|\n';
         actionable.forEach(e => {
-            const atrPct = e.atr14 && e.current_price ? ((e.atr14 / e.current_price) * 100).toFixed(1) : '-';
-            md += `| **${e.symbol}** | ₹${e.current_price} | ₹${e.entry_zone_low}–${e.entry_zone_high} | ₹${e.entry_50_pct} | ₹${e.entry_100_pct} | ₹${e.target_price} | ₹${e.stop_loss} | ${e.reward_risk_ratio} | ${atrPct}% | ${e.signal} |\n`;
+            const trend = (e.trend_overview || '').split(' · ')[0] || '—';
+            md += `| **${e.symbol}** | ₹${e.current_price} | ${e.rsi14 != null ? e.rsi14 : '—'} | ${trend} | ₹${e.entry_level_1} | ₹${e.entry_level_2} | ₹${e.target_1_price} | ₹${e.target_2_price} | ₹${e.stop_loss} | ${e.reward_risk_ratio} | ${e.holding_sessions || '5-15'} | ${e.signal} |\n`;
         });
         md += '\n';
     }
 
     if (waiting.length > 0) {
         md += '### 🟡 Waiting for Better Entry\n';
-        md += '| ETF | CMP | Entry Zone | Target | Stop Loss | R:R | Signal |\n';
-        md += '|-----|-----|------------|--------|-----------|-----|--------|\n';
+        md += '| ETF | CMP | RSI | Entry L1 | L2 | T1 (+3%) | T2 (+6%) | Stop | R:R | Signal |\n';
+        md += '|-----|-----|-----|----------|----|----------|----------|------|-----|--------|\n';
         waiting.forEach(e => {
-            md += `| **${e.symbol}** | ₹${e.current_price} | ₹${e.entry_zone_low}–${e.entry_zone_high} | ₹${e.target_price} | ₹${e.stop_loss} | ${e.reward_risk_ratio} | ${e.signal} |\n`;
+            md += `| **${e.symbol}** | ₹${e.current_price} | ${e.rsi14 != null ? e.rsi14 : '—'} | ₹${e.entry_level_1} | ₹${e.entry_level_2} | ₹${e.target_1_price} | ₹${e.target_2_price} | ₹${e.stop_loss} | ${e.reward_risk_ratio} | ${e.signal} |\n`;
         });
         md += '\n';
     }
@@ -248,7 +273,7 @@ if (etfData && Array.isArray(etfData.etfs) && etfData.etfs.length > 0) {
     if (avoid.length > 0) {
         md += '### 🔴 Avoid\n';
         avoid.forEach(e => {
-            md += `- **${e.symbol}**: ${e.notes || 'SMA20 below SMA50 — trend unfavourable'}\n`;
+            md += `- **${e.symbol}**: ${e.notes || 'Downtrend or high volatility — no setup'}\n`;
         });
         md += '\n';
     }

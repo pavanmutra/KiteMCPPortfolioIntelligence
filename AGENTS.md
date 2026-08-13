@@ -73,7 +73,8 @@ The repo is a Node.js application for portfolio intelligence, reporting, and Kit
 │ • 2026-MM-DD_opportunities.json        ← AI scans via prompts/             │
 │ • 2026-MM-DD_dividend_calendar.json    ← AI fetches via prompts/           │
 │ • 2026-MM-DD_etf_candles_raw.json      ← via kite_get_historical_data()    │
-│   └─ ~97 daily candles per ETF (prompts/etf-swing-trading/SKILL.md)        │
+│   └─ ~97 daily candles per ETF for the ~35-ETF watchlist                   │
+│   └─ (prompts/etf-swing-trading/SKILL.md — "Anybody Can Trade" framework)  │
 └─────────────────────────────────────────────────────────────────────────────┘
                                      ↓
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -173,7 +174,9 @@ When creating daily report JSON files, always include ALL fields:
 
 ### etf_swing_opportunities.json
 - `report_date`, `strategy`, `scan_status`
-- Each ETF: `symbol`, `current_price`, `sma20`, `sma50`, `ema20`, `ema50`, `bollinger_upper`, `bollinger_lower`, `atr14`, `signal`, `entry_zone_low`, `entry_zone_high`, `entry_50_pct`, `entry_100_pct`, `target_price`, `stop_loss`, `reward_risk_ratio`, `drawdown_risk_pct`, `volatility_class`, `notes`
+- Each ETF: `symbol`, `current_price`, `trend_overview`, `setup_reason`, `sma20`, `sma50`, `ema20`, `ema50`, `ema200`, `bollinger_upper`, `bollinger_lower`, `atr14`, `rsi14`, `swing_high`, `correction_pct`, `signal`, `entry_zone_low`, `entry_zone_high`, `entry_level_1`, `entry_level_2`, `entry_50_pct`, `entry_100_pct`, `target_1_price`, `target_1_pct`, `target_2_price`, `target_2_pct`, `target_price`, `stop_loss`, `reward_risk_ratio`, `drawdown_risk_pct`, `volatility_class`, `holding_sessions`, `notes`
+- `top_picks[]` (max 3, ranked): `rank`, `symbol`, `name`, `current_price`, `trend_overview`, `setup_reason`, `rsi14`, `correction_pct`, `entry_level_1`, `entry_level_2`, `target_1_price`, `target_2_price`, `target_1_pct`, `target_2_pct`, `holding_sessions`, `stop_loss`, `reward_risk_ratio`, `execution_advice` + **AI-enriched news fields** (null until verified): `news_summary`, `news_sources[]`, `impact_rating`, `impact_score`, `swing_probability_3m`, `news_checked_at`
+- `strategy`: `target_pct` (6), `target_1_pct` (3), `target_2_pct` (6), `max_drawdown_pct` (2), `stop_rule`, `risk_reward`, `holding_period_sessions` ("5-15"), `holding_period_weeks` ("1-3"), `entry_rule`
 
 Field mismatch causes "undefined" values in reports.
 
@@ -224,7 +227,7 @@ The web dashboard (`npm run web`) provides a visual interface:
 | Opportunities | `opportunities.json` | Web-scanned ideas |
 | Commodities | `commodity_opportunities.json` | MCX prices |
 | Deep Value | `deep_value_screener.json` | Screener results |
-| ETF Swings | `etf_swing_opportunities.json` | Low-drawdown swing signals |
+| ETF Swings | `etf_swing_opportunities.json` | Swing setups + ranked top picks (3–6% targets) |
 
 ## API Endpoints
 
@@ -296,23 +299,26 @@ npm run web           # 4. View dashboard
 
 ## ETF Swing Trading Scan
 
-Low-drawdown, 5%-target swing signals on liquid NSE ETFs (`prompts/etf-swing-trading/SKILL.md`).
+Swing setups across the **~35-ETF liquid NSE universe** (sectoral + index) using the "Anybody Can Trade" framework: 3–6% targets, 5–15 session hold, L1/L2 stagger, RSI/EMA200/swing-high pullback triggers, official-news verification for top picks (`prompts/etf-swing-trading/SKILL.md`).
 
 **Data (MCP first):**
 1. `kite_search_instruments()` → resolve exact NSE tradingsymbols (e.g. `MOALPHA50`, not `NIFTYALPHA50`/`ALPHA50`)
-2. `kite_get_historical_data()` → ~90–97 daily candles per ETF (interval=`day`), for the watchlist in `prompts/etf-swing-trading/SKILL.md`
+2. `kite_get_historical_data()` → ~90–97 daily candles per ETF (interval=`day`), for the ~35-ETF watchlist in `prompts/etf-swing-trading/SKILL.md`
 3. Save to `reports/YYYY-MM-DD/raw_data/YYYY-MM-DD_etf_candles_raw.json` with `candles` wrapper + `report_date`/`fetched_at`/`data_source`
 
 **Scan:**
 ```bash
-npm run etf:scan       # reads raw candles, writes etf_swing_opportunities.json
+npm run etf:scan       # reads raw candles, writes etf_swing_opportunities.json (+ ranked top_picks)
 ```
 - The scanner derives the date from the system clock. To scan a specific report date (e.g. after a date rollover), set `ETF_SCAN_DATE`:
 ```bash
 ETF_SCAN_DATE=2026-08-06 npm run etf:scan   # or in PowerShell: $env:ETF_SCAN_DATE='2026-08-06'; npm run etf:scan
 ```
 
-**Signal rules:** ATR% <1.5 LOW / 1.5–2.5 MEDIUM / >2.5 HIGH; SMA20 < SMA50 → AVOID; stop = max(2% drawdown, 1.5×ATR); target 5%; 1:2.5–1:3 R:R; 50/50 staggered entry.
+**News & impact verification (AI step, REQUIRED for top picks):**
+After the scan, verify each top pick against official sources (RBI/Fed for banks & global, NSE/BSE filings, SEBI circulars, AMC disclosures, Nifty rebalancing notices, LBMA/COMEX for gold/silver) and fill `news_summary`, `news_sources[]`, `impact_rating`, `impact_score`, `swing_probability_3m` (1–3 month chance), `news_checked_at`. NEGATIVE official impact (score ≥ 7) → downgrade pick to AVOID and replace from the ranked list.
+
+**Signal rules:** ATR% <1.5 LOW / 1.5–2.5 MEDIUM / >2.5 HIGH; price < EMA200 or EMA20 < EMA50 → AVOID; BUY_ON_DIP = uptrend + (RSI14 ≤ 40 OR 2–5% correction from swing high) + price within 1×ATR of EMA20/50 support; entry L1 = CMP (50%), L2 = −2.5% dip or EMA20 (50%); T1 +3%, T2 +6%; stop = below nearest EMA20/50 support minus ½×ATR, min 2% below L2; hold 5–15 sessions.
 
 ## Skill Integration
 
